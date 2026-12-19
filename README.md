@@ -29,3 +29,13 @@ El workflow `CI/CD` llama los workflows reutilizables del repositorio público [
 - En pushes a `main` (incluido el merge del PR), construye y publica la imagen en Docker Hub con los tags `latest` y `sha-<commit>`.
 
 La publicación recibe los repository secrets `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN`. El workflow de pruebas no recibe secretos.
+
+### Snyk Code en pull requests a develop
+
+Al abrir o actualizar un PR desde una rama `feature/*` del mismo repositorio hacia `develop`, Snyk Code analiza el proyecto completo con el secreto `SNYK_TOKEN`.
+
+En GitHub Actions, abre la ejecución de **Snyk Code** y consulta **Summary** para ver los totales por severidad y el detalle de los hallazgos. En **Artifacts**, descarga `snyk-code-pr-<número>` para obtener `snyk-code-report.pdf`.
+
+El generador del reporte se obtiene de la última versión de `main` al comenzar cada ejecución. El Summary y el PDF indican el commit utilizado.
+
+Los hallazgos altos, incluso los preexistentes, hacen fallar la comprobación después de publicar el reporte. Los medios y bajos se incluyen sin provocar un fallo. Si el análisis queda incompleto, la comprobación también falla.
