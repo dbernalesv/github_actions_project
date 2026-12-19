@@ -1,7 +1,7 @@
 """Generate both reports from the same Snyk Code SARIF results."""
 import json
-import os
 import re
+import sys
 from collections import Counter
 from html import escape
 from pathlib import Path
@@ -13,11 +13,12 @@ from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer
 
 LEVELS = {"error": "Alta", "warning": "Media", "note": "Baja"}
 HEADERS = ("Severidad", "Hallazgo", "Archivo", "Línea")
-MESSAGES = {
-    "pass": "Aprobado · Sin hallazgos de severidad alta",
-    "high": "Fallido · Se detectaron hallazgos de severidad alta",
-    "error": "Análisis incompleto · Revisa el registro de Snyk Code",
-}
+def status_message(status):
+    if status == "pass":
+        return "Aprobado · Sin hallazgos de severidad alta"
+    if status == "high":
+        return "Fallido · Se detectaron hallazgos de severidad alta"
+    return "Análisis incompleto · Revisa el registro de Snyk Code"
 
 
 def scan(path, code):
@@ -51,7 +52,7 @@ def markdown(value):
 
 
 def summary(meta, status, counts, rows):
-    text = f"\n{meta}\n\n**{MESSAGES[status]}**\n\n"
+    text = f"\n{meta}\n\n**{status_message(status)}**\n\n"
     if status == "error":
         return text
     text += "| Alta | Media | Baja | Total |\n|---:|---:|---:|---:|\n"
@@ -99,7 +100,7 @@ def pdf(path, meta, status, counts, rows):
                             leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=42)
     story = [label("SNYK CODE   /   GITHUB ACTIONS", 10, "#007366", True),
              label("Informe de seguridad", 24, navy, True), label(meta), Spacer(1, 18),
-             label(MESSAGES[status], 13, accent, True), Spacer(1, 14)]
+             label(status_message(status), 13, accent, True), Spacer(1, 14)]
     if status != "error":
         story.extend([table(("Alta", "Media", "Baja", "Total"), [counts], [127]*4),
                       Spacer(1, 20), label("Hallazgos del proyecto", 14, navy, True), Spacer(1, 8),
@@ -108,16 +109,14 @@ def pdf(path, meta, status, counts, rows):
 
 
 def main():
-    temp = Path(os.environ["RUNNER_TEMP"])
-    meta = f'{os.environ["GITHUB_REPOSITORY"]} · PR #{os.environ["PR_NUMBER"]} · {os.environ["HEAD_SHA"][:12]}'
-    status, rows = scan(temp / "code.sarif", os.environ["SCAN_EXIT"])
+    code, pr_number, head_sha, repository = sys.argv[1:]
+    meta = f"{repository} · PR #{pr_number} · {head_sha[:12]}"
+    status, rows = scan(Path("snyk-code.sarif"), code)
     totals = Counter(row[0] for row in rows)
     counts = [str(totals[level]) for level in LEVELS.values()] + [str(len(rows))]
-    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-        out.write(summary(meta, status, counts, rows))
-    pdf(temp / "snyk-code-report.pdf", meta, status, counts, rows)
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-        out.write(f"status={status}\n")
+    print(summary(meta, status, counts, rows))
+    pdf(Path("snyk-code-report.pdf"), meta, status, counts, rows)
+    Path(".snyk-code-report-status").write_text(status, encoding="ascii")
 
 
 if __name__ == "__main__":
