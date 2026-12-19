@@ -74,7 +74,12 @@ def summary(meta, status, counts, rows):
 
 def pdf(path, meta, status, counts, rows):
     navy = "#142C46"
-    accent = {"pass": "#007366", "high": "#B42438", "error": "#975307"}[status]
+    if status == "pass":
+        accent = "#007366"
+    elif status == "high":
+        accent = "#B42438"
+    else:
+        accent = "#975307"
 
     def label(value, size=9, color=navy, bold=False):
         style = ParagraphStyle("text", fontName="Helvetica-Bold" if bold else "Helvetica",
