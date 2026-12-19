@@ -18,8 +18,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Obtener código del PR
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          path: source
+          persist-credentials: false
+
+      - name: Obtener generador aprobado de main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          path: reporter
           persist-credentials: false
 
       - name: Preparar generador de PDF
@@ -41,7 +50,7 @@ jobs:
             exit 0
           fi
           code=0
-          snyk code test --sarif-file-output=snyk-code.sarif || code=$?
+          snyk code test source --sarif-file-output=snyk-code.sarif || code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: Generar resumen y PDF
@@ -49,11 +58,12 @@ jobs:
         env:
           SCAN_EXIT: ${{ steps.scan.outputs.code }}
           PR_NUMBER: ${{ github.event.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SCAN_SHA: ${{ github.sha }}
         run: |
           summary="$GITHUB_STEP_SUMMARY"
+          reporter_sha="$(git -C reporter rev-parse HEAD)"
           echo '# 🛡️ Snyk Code — Security Report' >> "$summary"
-          "$RUNNER_TEMP/report/bin/python" -I .github/scripts/snyk_report.py "$SCAN_EXIT" "$PR_NUMBER" "$HEAD_SHA" "$GITHUB_REPOSITORY" >> "$summary"
+          "$RUNNER_TEMP/report/bin/python" -I reporter/.github/scripts/snyk_report.py "$SCAN_EXIT" "$PR_NUMBER" "$SCAN_SHA" "$GITHUB_REPOSITORY" "$reporter_sha" >> "$summary"
           echo "status=$(cat .snyk-code-report-status)" >> "$GITHUB_OUTPUT"
 
       - name: Publicar PDF
